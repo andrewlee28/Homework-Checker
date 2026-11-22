@@ -1,5 +1,5 @@
-import SchoologyPage from './SchoologyPage';
-import { removeSpaces } from '../functions';
+import SchoologyPage, { AsgmtInfo } from './SchoologyPage';
+import { asgmtIdFromHref } from '../checked';
 
 export default class CoursePage extends SchoologyPage { //materials page (one course)
     private courseId: string;
@@ -7,17 +7,9 @@ export default class CoursePage extends SchoologyPage { //materials page (one co
     
     constructor(courseId) {
         const containerPath=`#course-events .upcoming-list .upcoming-events .upcoming-list`;
-        const courseName=removeSpaces((document.querySelector('#center-top>.page-title') as HTMLElement).innerText); //grabs course title & removes space
+        const courseName=(document.querySelector('#center-top>.page-title') as HTMLElement).innerText; //course title; compared space-less
 
-        super({
-            pageType: 'course',
-            getAsgmtByNamePathEl: `${containerPath}>div[data-start]`, //searches inside asgmt
-            infoToBlockEl: el=>el,
-            limits: {
-                courses: courseName,
-                time: 'any'
-            }
-        });
+        super({ pageType: 'course' });
         
         this.courseId=courseId;
         this.courseName=courseName;
@@ -44,6 +36,11 @@ export default class CoursePage extends SchoologyPage { //materials page (one co
         //     }
         // }, 500);
     }
+    describeAsgmt(asgmtEl: HTMLElement): AsgmtInfo {
+        const link=asgmtEl.querySelector('a') as HTMLAnchorElement;
+        return { course: this.courseName, name: link.innerText, id: asgmtIdFromHref(link.getAttribute('href')) };
+    }
+
     j_check({
         asgmtEl,
         forcedState=null,
@@ -70,21 +67,14 @@ export default class CoursePage extends SchoologyPage { //materials page (one co
             asgmtEl.insertBefore(highlightGreenEl, asgmtEl.firstChild); //insert as first element (before firstChild)
  
             if (storeInChrome)
-                this.addAsgmt(this.courseName, asgmtText, {createCourseIfNotExist: true });
+                this.saveCheck(asgmtEl, true);
         } else { //uncheck
             console.log('<hw>', `Unchecking ${asgmtText}`);
             checkmarkEl.checked=false;
             const toRemove=asgmtEl.querySelector('.highlight-green');
             toRemove.parentNode.removeChild(toRemove);            
-
-            try {
-                this.removeAsgmt(this.courseName, asgmtText);
-            } catch (err) {
-                console.error(err);
-                setTimeout(()=>{ //do same thing a second later
-                    this.removeAsgmt(this.courseName, asgmtText);
-                }, 1000);
-            }
+            if (storeInChrome)
+                this.saveCheck(asgmtEl, false);
         }
     }
 }

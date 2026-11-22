@@ -1,16 +1,8 @@
-import SchoologyPage from './SchoologyPage';
+import SchoologyPage, { AsgmtInfo } from './SchoologyPage';
 
 export default class CalendarPage extends SchoologyPage {
     constructor() {
-        super({
-            pageType: 'cal',
-            getAsgmtByNamePathEl: 'span.fc-event-title>span',
-            infoToBlockEl: el=>(el.parentNode!.parentNode!.parentNode as HTMLElement),
-            limits: {
-                courses: '$all',
-                time: 'any'
-            }
-        });
+        super({ pageType: 'cal' });
 
         this.addCheckmarks({
             asgmtElContainer: (document.querySelector('div.fc-event>div.fc-event-inner') as HTMLDivElement).parentNode!.parentNode,
@@ -65,6 +57,14 @@ export default class CalendarPage extends SchoologyPage {
             }
         }
     }
+    describeAsgmt(asgmtEl: HTMLElement): AsgmtInfo {
+        return {
+            course: (asgmtEl.querySelector(`.fc-event-inner>.fc-event-title span[class*='realm-title']`) as HTMLSpanElement).innerText, //realm-title-user or realm-title-course (personal event)
+            name: (asgmtEl.querySelector('.fc-event-inner>.fc-event-title>span') as HTMLSpanElement).firstChild!.nodeValue!, //only the title text, not the grandchildren innerText would add
+            id: null //calendar events carry no link; matched by name
+        };
+    }
+
     j_check({
         asgmtEl,
         forcedState=null,
@@ -84,7 +84,6 @@ export default class CalendarPage extends SchoologyPage {
         const pHighlight=asgmtEl.querySelector('.highlight-green'); //based on item inside asgmt
         const checkmarkEl=asgmtEl.querySelector(`input.j_check_${this.pageType}`) as HTMLInputElement;
         const asgmtText=(asgmtEl.querySelector('.fc-event-inner>.fc-event-title>span') as HTMLSpanElement).firstChild!.nodeValue; //only value of asgmt (firstChild), not including inside grandchildren like innerText()
-        const courseName=(asgmtEl.querySelector(`.fc-event-inner>.fc-event-title span[class*='realm-title']`) as HTMLSpanElement).innerText; /* most child span can have class of realm-title-user or realm-title-course based on whether or not it is a personal event */
         const newState=forcedState ?? pHighlight==null; //if user forced state, override newHighlight
 
         if (newState) { //no highlight green already
@@ -95,15 +94,15 @@ export default class CalendarPage extends SchoologyPage {
             asgmtEl.insertBefore(highlightGreenEl, asgmtEl.firstChild); //insert as first element (before firstElement)
             
             if (storeInChrome)
-                this.addAsgmt(courseName, asgmtText, {createCourseIfNotExist: true });
+                this.saveCheck(asgmtEl, true);
         } else {
             console.log('<hw>', `Unchecking ${asgmtText}`);
             //Uncheck
             checkmarkEl.checked=false;
             asgmtEl.removeChild(pHighlight);
             
-            // coursesGlobal.pop(coursesGlobal.indexOf(asgmtText));
-            this.removeAsgmt(courseName, asgmtText);
+            if (storeInChrome)
+                this.saveCheck(asgmtEl, false);
         }
     }
 }

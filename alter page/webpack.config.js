@@ -2,11 +2,14 @@ const path=require('path');
 
 module.exports={
     mode: 'production',
-    entry: './src/main.ts',
+    entry: { //background is bundled too, so it can share src/checked.ts with the content script
+        'content script bundle': './src/main.ts',
+        'background': './src/background.ts'
+    },
     module: {
         rules: [
             {
-                test: /(?<!background)\.ts$/, //exclude background page
+                test: /\.ts$/,
                 include: [
                     path.resolve(__dirname, 'src')
                 ],
@@ -19,7 +22,7 @@ module.exports={
     },
     output: {
         publicPath: 'dist',
-        filename: 'content script bundle.js',
+        filename: '[name].js',
         path: path.resolve(__dirname, 'dist')
     }
 };

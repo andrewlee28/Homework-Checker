@@ -1,4 +1,5 @@
 /// <reference types="chrome"/>
+import { Course, addChecked, removeChecked, parseBackup, mergeCourses } from './checked';
 
 const VERSION='6.3.1 (ELIJAH)';
 
@@ -53,19 +54,45 @@ chrome.runtime.onInstalled.addListener(async ()=>{
     }
 });
 
+//Every change to `courses` goes through this queue, one at a time, against the latest stored copy.
+//Tabs used to send their whole (stale) list, so a second Schoology tab overwrote the first tab's checks.
+let pendingWrites: Promise<void>=Promise.resolve();
+function changeCourses(change: (courses: Course[])=>Course[]): Promise<void> {
+    pendingWrites=pendingWrites
+        .then(async ()=>{
+            const { courses=[] }=await chrome.storage.local.get('courses');
+            await chrome.storage.local.set({ courses: change(courses) });
+        })
+        .catch(err=>{ //a failed save used to look like a successful check until refresh
+            console.error('<hw>', 'Save failed:', err);
+            throw err;
+        });
+    const result=pendingWrites;
+    pendingWrites=pendingWrites.catch(()=>{}); //one failure must not jam every later write
+    return result;
+}
+
 //also onMessage in SchoologyPage.js
 chrome.runtime.onMessage.addListener((message, sender, sendRes)=>{
     console.log('<hw>', {message, sender})
-    if (message.run==='update chrome storage') {
-        const data=JSON.parse(message.data);
-        chrome.storage.local.set(data, ()=>{
-            if (chrome.runtime.lastError) { //was silently ignored; a failed save looked like a successful check until refresh
-                console.error('<hw>', 'Save failed:', chrome.runtime.lastError.message);
-                return;
-            }
-            console.log('<hw>', 'Updated successfully key-value:', data);
-            return true;
-        });
+    const isAsgmtMsg=typeof message.course==='string' && typeof message.name==='string'
+        && (message.id===null || typeof message.id==='string');
+
+    if (message.run==='check asgmt' && isAsgmtMsg)
+        changeCourses(courses=>addChecked(courses, message.course, message.name, message.id));
+    else if (message.run==='uncheck asgmt' && isAsgmtMsg)
+        changeCourses(courses=>removeChecked(courses, message.course, message.name, message.id));
+    else if (message.run==='import backup') {
+        let imported: Course[];
+        try {
+            imported=parseBackup(message.data);
+        } catch (err) {
+            sendRes({ ok: false, error: (err as Error).message });
+            return;
+        }
+        changeCourses(courses=>mergeCourses(courses, imported))
+            .then(()=>sendRes({ ok: true, courses: imported.length }))
+            .catch(err=>sendRes({ ok: false, error: `Could not save: ${err?.message ?? err}` }));
     }
     return true;
 });
@@ -88,7 +115,7 @@ Schema:
         { //course
             name: 'English II: ENG II - B1',
             noSpacesName: 'EnglishII:ENGII-B1', //for different calendar & home course names
-            checked: ['read macbeth', 'study for grammar quiz'], //asgmts
+            checked: ['read macbeth', {name: 'study for grammar quiz', id: '/assignment/123456'}], //asgmts; see src/checked.ts
         }
     ]
 }

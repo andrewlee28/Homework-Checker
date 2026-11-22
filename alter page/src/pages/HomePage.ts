@@ -1,4 +1,5 @@
-import SchoologyPage from './SchoologyPage';
+import SchoologyPage, { AsgmtInfo } from './SchoologyPage';
+import { asgmtIdFromHref } from '../checked';
 import hideOverdue from './hide-buttons/hideOverdue';
 import hideRecentlyCompleted from './hide-buttons/hideRecentlyCompleted';
 
@@ -14,16 +15,7 @@ const containerSelectors=[
 
 export default class HomePage extends SchoologyPage {
     constructor() { //array of selectors (overdue and upcoming)
-        super({
-            pageType: 'home',
-            getAsgmtByNamePathEl: containerSelectors.map(s=>`${s}>div`), //gets div (asgmt) inside containerSelector
-            infoToBlockEl: el=>el,
-            limits: {
-                courses: '$all',
-                time: 'any'
-            },
-            multipleAsgmtContainers: true
-        });
+        super({ pageType: 'home' });
 
         if (!document.querySelector('.j_collapse-button')) { //only add button if not already existing
             hideOverdue();
@@ -58,6 +50,15 @@ export default class HomePage extends SchoologyPage {
         }, 300);
     }
 
+    describeAsgmt(asgmtEl: HTMLElement): AsgmtInfo {
+        const link=asgmtEl.querySelector('a') as HTMLAnchorElement;
+        return {
+            course: (asgmtEl.querySelector('h4>span') as HTMLElement).ariaLabel, //differs in spacing from the calendar's; compared space-less
+            name: link.innerText,
+            id: asgmtIdFromHref(link.getAttribute('href'))
+        };
+    }
+
     j_check({
         asgmtEl,
         forcedState=null,
@@ -78,8 +79,6 @@ export default class HomePage extends SchoologyPage {
         
         const tempAnchor=asgmtEl.querySelector('a') as HTMLAnchorElement;
         const asgmtText: string=tempAnchor.innerText;
-        const courseName=(asgmtEl.querySelector('h4>span').ariaLabel); //name of course based on aria-label of asgmtEl's <h4>'s <span>'s <div>
-            // differs from courseName on calendar, so use space-less version for comparison
 
         if (newState) { //check
             console.log('<hw>', `Checking '${asgmtText}'`);
@@ -91,21 +90,14 @@ export default class HomePage extends SchoologyPage {
             parent.insertBefore(highlightGreenEl, parent.firstChild); //insert as first element (before firstElement)
            
             if (storeInChrome)
-                this.addAsgmt(courseName, asgmtText, {createCourseIfNotExist: true});
+                this.saveCheck(asgmtEl, true);
         } else { //uncheck
             console.log('<hw>', `Unchecking '${asgmtText}'`);
             checkmarkEl.checked=false;
             const toRemove=asgmtEl.querySelector('.highlight-green');
             toRemove.parentNode.removeChild(toRemove);
-            
-            try {
-                this.removeAsgmt(courseName, asgmtText);
-            } catch (err) {
-                console.error(err);
-                setTimeout(()=>{ //do same thing a second later
-                    this.removeAsgmt(courseName, asgmtText);
-                }, 1000);
-            }
+            if (storeInChrome)
+                this.saveCheck(asgmtEl, false);
         }
     }
 }
