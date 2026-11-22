@@ -85,6 +85,11 @@ document.getElementById('resetBtn').addEventListener('click', async e=>{
     sendMessage({run: 'reload'}); //reload page for changes to show
 });
 
+//Backup page opens in a tab: a file picker inside the popup can close the popup
+document.getElementById('backupBtn').addEventListener('click', ()=>{
+    chrome.tabs.create({ url: chrome.runtime.getURL('popup/backup.html') });
+});
+
 //check all asgmts before today
 // document.getElementById('checkAllBeforeToday').addEventListener('click', ()=>{
 //     sendMessage({run: 'check all asgmts before today'});
