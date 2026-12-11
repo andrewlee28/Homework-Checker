@@ -31,7 +31,8 @@ export default class HomePage extends SchoologyPage {
         }
 
         for (const containerSelector of containerSelectors) {
-            const selector=`h4>span`;
+            //Older Schoology wraps the course in h4>span; the current home page has no h4, the course is the aria-labelled span
+            const selector='h4>span, .upcoming-item-content>span[aria-label]';
             const containerClass='j_check_container';
             this.addCheckmarks({
                 asgmtElContainer: document.querySelector(containerSelector),
@@ -47,7 +48,7 @@ export default class HomePage extends SchoologyPage {
                     else //tell SchoologyPage to skip this element
                         return 'continue';
                 },
-                locateElToAppendCheckmarkTo: el=>el.querySelector(`${selector} span.${containerClass}`),
+                locateElToAppendCheckmarkTo: el=>el.querySelector(`span.${containerClass}`),
             });
         }
     
@@ -89,7 +90,7 @@ export default class HomePage extends SchoologyPage {
         
         const tempAnchor=asgmtEl.querySelector('a') as HTMLAnchorElement;
         const asgmtText: string=tempAnchor.innerText;
-        const courseName=(asgmtEl.querySelector('h4>span').ariaLabel); //name of course based on aria-label of asgmtEl's <h4>'s <span>'s <div>
+        const courseName=(asgmtEl.querySelector('h4>span, .upcoming-item-content>span[aria-label]').ariaLabel); //name of course based on aria-label of asgmtEl's <h4>'s <span>'s <div>
             // differs from courseName on calendar, so use space-less version for comparison
 
         if (newState) { //check
@@ -97,8 +98,8 @@ export default class HomePage extends SchoologyPage {
 
             checkmarkEl.checked=true;
             const highlightGreenEl=this.createGreenHighlightEl({pageType: this.pageType, animate});
-            const parent=asgmtEl.querySelector('h4') as HTMLHeadingElement;
-            asgmtEl.querySelector('h4>span').style.position='relative'; //so that text above checkmark
+            const parent=(asgmtEl.querySelector('h4') ?? asgmtEl.querySelector('.upcoming-item-content')) as HTMLElement; //no h4 on the current home page
+            asgmtEl.querySelector('h4>span, .upcoming-item-content>span[aria-label]').style.position='relative'; //so that text above checkmark
             parent.insertBefore(highlightGreenEl, parent.firstChild); //insert as first element (before firstElement)
            
             if (storeInChrome)
