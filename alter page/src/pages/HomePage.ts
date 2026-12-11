@@ -98,7 +98,7 @@ export default class HomePage extends SchoologyPage {
             checkmarkEl.checked=true;
             const highlightGreenEl=this.createGreenHighlightEl({pageType: this.pageType, animate});
             const parent=asgmtEl.querySelector('h4') as HTMLHeadingElement;
-            asgmtEl.querySelector('h4>span').style.position='relative'; //so that text above checkmark
+            asgmtEl.querySelector('h4>span, .upcoming-item-content>span[aria-label]').style.position='relative'; //so that text above checkmark
             parent.insertBefore(highlightGreenEl, parent.firstChild); //insert as first element (before firstElement)
            
             if (storeInChrome)
