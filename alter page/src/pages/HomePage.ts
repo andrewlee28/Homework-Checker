@@ -23,7 +23,8 @@ export default class HomePage extends SchoologyPage {
         }
 
         for (const containerSelector of containerSelectors) {
-            const selector=`h4>span`;
+            //Older Schoology wraps the course in h4>span; current markup (seen 2026-12-11) has no h4, the course is the aria-labelled span
+            const selector='h4>span, .upcoming-item-content>span[aria-label]';
             const containerClass='j_check_container';
             this.addCheckmarks({
                 asgmtElContainer: document.querySelector(containerSelector),
@@ -39,7 +40,7 @@ export default class HomePage extends SchoologyPage {
                     else //tell SchoologyPage to skip this element
                         return 'continue';
                 },
-                locateElToAppendCheckmarkTo: el=>el.querySelector(`${selector} span.${containerClass}`),
+                locateElToAppendCheckmarkTo: el=>el.querySelector(`span.${containerClass}`),
             });
         }
     
@@ -64,7 +65,7 @@ export default class HomePage extends SchoologyPage {
     describeAsgmt(asgmtEl: HTMLElement): AsgmtInfo {
         const link=asgmtEl.querySelector('a') as HTMLAnchorElement;
         return {
-            course: (asgmtEl.querySelector('h4>span') as HTMLElement).ariaLabel, //differs in spacing from the calendar's; compared space-less
+            course: (asgmtEl.querySelector('h4>span, .upcoming-item-content>span[aria-label]') as HTMLElement).ariaLabel, //differs in spacing from the calendar's; compared space-less
             name: link.innerText,
             id: asgmtIdFromHref(link.getAttribute('href'))
         };
