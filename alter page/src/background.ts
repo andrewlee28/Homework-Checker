@@ -1,16 +1,55 @@
 /// <reference types="chrome"/>
 import { Course, addChecked, removeChecked, parseBackup, mergeCourses } from './checked';
 
-const VERSION='6.3.1 (ELIJAH)';
+const VERSION='6.5 (ELIJAH)';
+
+//*|| Migration from storage.sync to storage.local (6.4)
+// Before 6.4, data was in storage.sync, where one item can be at most 8192 bytes. Once courses hit that, every save failed and checks disappeared on refresh.
+// Runs every time the service worker starts and does nothing once migratedFromSync is set. Merges instead of overwriting so a check saved early isn't lost. storage.sync is left as a backup.
+const migration=migrateFromSync();
+
+async function migrateFromSync() {
+    try {
+        const local=await chrome.storage.local.get(['courses', 'settings', 'migratedFromSync']);
+        if (local.migratedFromSync)
+            return;
+        const synced=await chrome.storage.sync.get(['courses', 'settings']);
+
+        const data: any={
+            courses: unionCourses(synced.courses, local.courses),
+            migratedFromSync: true
+        };
+        const settings=local.settings ?? synced.settings;
+        if (settings!==undefined)
+            data.settings=settings;
+        await chrome.storage.local.set(data);
+        console.log('<hw>', 'Migrated from storage.sync', data);
+    } catch (err) { //not marked as migrated, so it tries again next time
+        console.error('<hw>', 'Migration failed:', err);
+    }
+}
+
+function unionCourses(...lists: any[]) { //union of checked asgmts, matched by course
+    const merged=[];
+    for (const list of lists) {
+        if (!Array.isArray(list))
+            continue;
+        for (const course of list) {
+            if (!Array.isArray(course?.checked))
+                continue;
+            const existing=merged.find(c=>(c.noSpacesName ?? c.name)===(course.noSpacesName ?? course.name));
+            if (existing)
+                existing.checked=[...new Set([...existing.checked, ...course.checked])];
+            else
+                merged.push({...course, checked: [...course.checked]});
+        }
+    }
+    return merged;
+}
+
 
 chrome.runtime.onInstalled.addListener(async ()=>{
-    //one-time migration: data used to live in storage.sync (8 KB per-item cap). Copy it over before defaults fill in, or updating users lose every check
-    const local=await chrome.storage.local.get(['courses', 'settings']);
-    if (local.courses===undefined && local.settings===undefined) {
-        const synced=await chrome.storage.sync.get(['courses', 'settings']);
-        if (synced.courses!==undefined || synced.settings!==undefined)
-            await chrome.storage.local.set(synced);
-    }
+    await migration; //before defaults fill in
 
     chrome.storage.local.get('settings')
         .then(({ settings })=>{
@@ -60,6 +99,7 @@ let pendingWrites: Promise<void>=Promise.resolve();
 function changeCourses(change: (courses: Course[])=>Course[]): Promise<void> {
     pendingWrites=pendingWrites
         .then(async ()=>{
+            await migration; //don't write before storage.sync has been merged in
             const { courses=[] }=await chrome.storage.local.get('courses');
             await chrome.storage.local.set({ courses: change(courses) });
         })
@@ -75,6 +115,10 @@ function changeCourses(change: (courses: Course[])=>Course[]): Promise<void> {
 //also onMessage in SchoologyPage.js
 chrome.runtime.onMessage.addListener((message, sender, sendRes)=>{
     console.log('<hw>', {message, sender})
+    if (message.run==='wait for storage migration') { //pages wait for this before reading storage so they don't read (then save) an empty list
+        migration.then(()=>sendRes(true));
+        return true;
+    }
     const isAsgmtMsg=typeof message.course==='string' && typeof message.name==='string'
         && (message.id===null || typeof message.id==='string');
 

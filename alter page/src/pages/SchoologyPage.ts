@@ -15,12 +15,17 @@ interface PageOptions {
 export default abstract class SchoologyPage {
     pageType: string; //public by default
     asgmtEls: HTMLElement[]=[]; //every assignment element that got a checkbox; restored against storage after load
+    private static current: SchoologyPage; //newest page (a revive makes a new one)
+    private static listening=false; //whether the popup message listener is registered
 
     constructor({ pageType }: PageOptions) {
         console.log('<hw>', {pageType})
         
-        chrome.storage.local.get('settings', ({settings})=>{ //settings change appearance
-            if (settings.showCheckmarks==='onHover') {
+        //waits for background.ts to move data from storage.sync to storage.local (6.4). Otherwise a page loaded right after updating reads an empty list, and the next check saves over the migrated checks
+        const storageReady=new Promise(resolve=>chrome.runtime.sendMessage({run: 'wait for storage migration'}, resolve));
+
+        storageReady.then(()=>chrome.storage.local.get('settings', ({settings})=>{ //settings change appearance
+            if (settings?.showCheckmarks==='onHover') {
                 console.log('<hw>', 'Only show checkmark on hover');
                 
                 //Load style if onlyShowCheckmarkOnHover
@@ -35,55 +40,40 @@ export default abstract class SchoologyPage {
                 `;
                 document.head.appendChild(styleEl);
             }
-        });
+        }));
 
         this.pageType=pageType; //indicates css class for checkbox
 
         //listens for `run $cmd` message from popup.js
-        chrome.runtime.onMessage.addListener((msg, sender, response)=>{ //also onMessage in background.js
-            if (msg.hasOwnProperty('run')) {
-                switch (msg.run) {
-                    case 'reload':
-                        location.reload();
-                        break;
-                    case 'check all asgmts':
-                        this.checkAllAsgmts();
-                        break;
-                    case 'check all asgmts before today':
-                        this.checkAllAsgmtsBeforeToday();
-                        break;
-                    case 'copy debug info':
-                        let data = 'there is no data';
-                        console.log('Getting debug info for pageType', pageType);
-                        switch (pageType) {
-                            case 'cal':
-                                data = document.getElementById('fcalendar').innerHTML;
-                                break;
-                            case 'home':
-                            case 'course':
-                                data = document.getElementById('right-column').innerHTML;
-                                break;
-                            default:
-                                data = `Unknown page type: ${pageType}`;
-                        }
-
-                        const encodedData = window.btoa(data);
-                        
-                        chrome.runtime.sendMessage({
-                            type: 'debug-info',
-                            data: encodedData
-                        });
-                        break;
-                    default:
-                        console.error('Unknown run message:', msg.run)
+        //One listener per page that talks to the newest SchoologyPage. Before, every revived page added its own listener, so one message from the popup ran once per revive
+        SchoologyPage.current=this;
+        if (!SchoologyPage.listening) {
+            SchoologyPage.listening=true;
+            chrome.runtime.onMessage.addListener((msg, sender, response)=>{ //also onMessage in background.js
+                if (msg.hasOwnProperty('run')) {
+                    switch (msg.run) {
+                        case 'reload':
+                            location.reload();
+                            break;
+                        case 'check all asgmts':
+                            SchoologyPage.current.checkAllAsgmts();
+                            break;
+                        case 'check all asgmts before today':
+                            SchoologyPage.current.checkAllAsgmtsBeforeToday();
+                            break;
+                        case 'copy debug info': //handled in debugInfo.ts
+                            break;
+                        default:
+                            console.error('Unknown run message:', msg.run)
+                    }
                 }
-            }
-            return true;
-        });
+                return true;
+            });
+        }
         //Restore saved checks. Runs after the subclass constructor has called addCheckmarks (storage reads are async).
         //Walks the page's assignments and asks storage about each one, instead of searching the page for each saved name with :contains(),
         //which skipped any name that matched more than one item and ignored which course it was in.
-        chrome.storage.local.get('courses', ({courses})=>{
+        storageReady.then(()=>chrome.storage.local.get('courses', ({courses})=>{
             for (const asgmtEl of this.asgmtEls) {
                 try {
                     const { course, name, id }=this.describeAsgmt(asgmtEl);
@@ -93,7 +83,7 @@ export default abstract class SchoologyPage {
                     console.error('<hw>', 'Could not restore check on', asgmtEl, err); //one odd element must not stop the rest
                 }
             }
-        });
+        }));
     }
     checkAllAsgmts() {
         throw new Error("Method not implemented.");
